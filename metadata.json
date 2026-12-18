@@ -1,0 +1,6 @@
+{
+  "name": "ClassPulse",
+  "description": "ئەپی مۆبایلی پۆلی فێرکاری بە زیرەکی دەستکرد، وانەی کاتدار، شیکاری هەنگاو بە هەنگاو و ئاماری مامۆستا بە کوردی سۆرانی.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

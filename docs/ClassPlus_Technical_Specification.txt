@@ -1,0 +1,798 @@
+================================================================================
+CLASS+ — END-TO-END TECHNICAL & ARCHITECTURAL SPECIFICATION (SCHEMATICS)
+================================================================================
+Target Application Name : Class+
+Primary Language / Dir  : Kurdish Sorani (lang="ckb", dir="rtl")
+Target Form Factor      : Mobile-First Progressive Web App (PWA)
+Runtime Stack           : Node.js + Express + http.Server + Vite 8 + React 19
+                          + TypeScript + Tailwind CSS v4 + Firebase Auth SDK
+                          + @google/genai (gemini-4-hydrogen)
+
+Purpose of this Document:
+This specification defines every system boundary, data structure, server route,
+UI screen, state machine, timer persistence rule, AI prompt/JSON schema,
+Kurdish Sorani RTL rule, and PWA configuration required to build an exact
+duplicate of the application under the name "Class+".
+
+
+================================================================================
+1. SYSTEM ARCHITECTURE & RUNTIME TOPOLOGY
+================================================================================
+
+1.1 Tech Stack & Dependencies
+-----------------------------
+Runtime dependencies:
+- express                 : HTTP JSON API server + Vite/static middleware host
+- @google/genai           : Server-side Gemini Interactions API client
+- firebase                : Client-side Firebase Authentication (Google OAuth)
+- react, react-dom        : UI library (React 19)
+- lucide-react            : Vector UI iconography
+- dotenv                  : Environment variable loader
+- vite, @vitejs/plugin-react, @tailwindcss/vite
+
+Dev / Build dependencies:
+- tsx                     : TypeScript runtime for server.ts ("tsx server.ts")
+- typescript              : Static typechecking ("tsc --noEmit")
+- vite-plugin-pwa         : Workbox Service Worker & Web App Manifest generator
+- @types/express, @types/node, @types/react, @types/react-dom
+
+NPM scripts:
+- "dev"   : "tsx server.ts"
+- "start" : "tsx server.ts"
+- "build" : "vite build"
+- "lint"  : "tsc --noEmit"
+
+1.2 Architectural Schematic
+---------------------------
++-----------------------------------------------------------------------------+
+|                           CLIENT (Mobile PWA / Browser)                     |
+|  <html lang="ckb" dir="rtl">   |   Workbox SW   |   Firebase Web Auth SDK   |
+|                                                                             |
+|  Root Gate (src/App.tsx):                                                   |
+|   [isCheckingAuth]                                                          |
+|     -> [!user]        : GoogleSignInScreen (real Google OAuth popup)        |
+|     -> [isFirstTime]  : NameSetupScreen (mandatory first-time Full Name)    |
+|     -> [activeRoom]   : RoomWorkspace (Lessons / Analytics / Homework)      |
+|     -> [default]      : LobbyScreen (Join as Student / Create as Teacher)   |
+|   + OfflineIndicator (floating banner when navigator.onLine === false)      |
+|                                                                             |
+|  Client Storage Rules:                                                      |
+|   - OAuth accessToken : Memory-only variable (NEVER localStorage)           |
+|   - Active Quiz Timer : localStorage["classplus_timer_<lessonId>_<uid>_q<i>"]|
++--------------------------------------+--------------------------------------+
+                                       | HTTPS / WSS (Port 3000)
+                                       v
++-----------------------------------------------------------------------------+
+|                      SERVER (server.ts over http.Server)                    |
+|  Express API (/api/*)     |   Vite Middleware (dev) or dist/ SPA (prod)     |
+|                                                                             |
+|  1. Auth Verifier : verifyFirebaseBearer(req) -> Identity Toolkit lookup    |
+|  2. AI Engine     : ai.interactions.create(model: "gemini-4-hydrogen")      |
+|  3. DB Store      : In-memory DatabaseState <-> .data/classroom-db.json     |
+|  4. Live Polling  : Client polls GET /api/rooms/:roomId every 4000ms        |
++--------------------+---------------------------------+----------------------+
+                     |                                 |
+                     v                                 v
++-------------------------------------+   +-----------------------------------+
+|     Google Identity / Firebase      |   |      Gemini Interactions API      |
+|  - GoogleAuthProvider (Popup OAuth) |   |  - 5-Q Sorani Lesson Generation   |
+|  - ID Token Verification REST API   |   |  - Reroll (Lesson / All Qs / 1 Q) |
++-------------------------------------+   |  - Custom Question AI Research    |
+                                          |  - Step-by-Step Mistake Analysis  |
+                                          +-----------------------------------+
+
+1.3 Server Hosting & Reverse-Proxy WebSocket Configuration
+----------------------------------------------------------
+CRITICAL IMPLEMENTATION DETAIL:
+Express must be wrapped in a native Node http.Server in server.ts so Vite's
+WebSocket server binds to the exact HTTP server on port 3000 (instead of
+defaulting client HMR connections to port 24678, which fails behind HTTPS
+reverse proxies with "Error: WebSocket closed without opened").
+
+In server.ts:
+1. const httpServer = http.createServer(app);
+2. In development (process.env.NODE_ENV !== "production"):
+   const vite = await createViteServer({
+     server: {
+       middlewareMode: true,
+       allowedHosts: true,
+       ws: { server: httpServer },
+       hmr: process.env.DISABLE_HMR === "true" ? false : { server: httpServer },
+     },
+     appType: "spa",
+   });
+   app.use(vite.middlewares);
+3. In production:
+   Serve static assets from path.resolve(process.cwd(), "dist") and fallback "*"
+   to dist/index.html.
+4. Listen with:
+   httpServer.listen(3000, "0.0.0.0", () => {
+     console.log("Class+ server running on http://0.0.0.0:3000");
+   });
+
+In vite.config.ts:
+- Keep optimizeDeps.include: ['react', 'react-dom', 'react-dom/client', 'lucide-react']
+- Keep resolve.dedupe: ['react', 'react-dom']
+- Keep server: { hmr: process.env.DISABLE_HMR !== 'true', watch: process.env.DISABLE_HMR === 'true' ? null : {} }
+
+
+================================================================================
+2. KURDISH SORANI (ckb) RTL LANGUAGE & TYPOGRAPHY SYSTEM
+================================================================================
+
+All UI copy, validation errors, placeholders, system instructions, and AI
+outputs must be in fluent, academic Kurdish Sorani (ckb).
+
+2.1 Document & CSS Setup
+------------------------
+index.html:
+- <html lang="ckb" dir="rtl">
+- <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+- <title>Class+ — پۆلی زیرەکی مۆبایل</title>
+- <meta name="description" content="ئەپی مۆبایلی پۆلی فێرکاری بە زیرەکی دەستکرد، وانەی کاتدار، شیکاری هەنگاو بە هەنگاو و ئاماری مامۆستا بە کوردی سۆرانی." />
+- Google Fonts:
+  "Noto Sans Arabic:wght@400;500;600;700"
+  "IBM Plex Mono:wght@400;500;600"
+
+src/index.css:
+- @import "tailwindcss";
+- @theme defines:
+  --font-sans: "Noto Sans Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+- Base html sets font-family: var(--font-sans) and -webkit-tap-highlight-color: transparent.
+- Utility class .tabular-nums { font-variant-numeric: tabular-nums; }.
+
+2.2 Bidirectional (RTL / LTR) Mixed-Content Rules
+-------------------------------------------------
+Because Kurdish Sorani flows RTL while codes, IDs, emails, and timers flow LTR:
+1. Wrap Room Codes (e.g. MAT-402), Student IDs (e.g. STU-4812), emails, numeric
+   ratios (e.g. 3/5), and MM:SS timers in:
+   <span dir="ltr" className="font-mono inline-block">...</span>
+2. Text inputs for Room ID, Invite URL, and email use dir="ltr" and text-left.
+   Text inputs for Kurdish names, topics, prompts, and homework use default RTL.
+3. Directional icons (ArrowLeft, ArrowRight, ChevronRight) include the Tailwind
+   class "rtl:rotate-180" so forward/back navigation mirrors accurately in RTL.
+
+2.3 Canonical Sorani Lexicon & Formatting Functions (src/utils/auth.ts)
+-----------------------------------------------------------------------
+- Option Letters (getOptionLetter(index)):
+  ["ئـ", "ب", "ج", "د"][index] || String(index + 1)
+- Compact Duration (formatDurationCompact(totalSeconds)):
+  - If mins === 0 -> "${secs} چرکە"
+  - If secs === 0 -> "${mins} خولەک"
+  - Otherwise     -> "${mins}خ ${secs}چ"
+- Clock String (formatSecondsClock(totalSeconds)):
+  "${mins}:${secs.toString().padStart(2, '0')}"
+- Question Number Shorthand:
+  "پ1", "پ2", "پ3", "پ4", "پ5" (from "پرسیار")
+- Difficulty Tier Labels (levels 1..5):
+  1: "بنەڕەتی"       (30-45s)
+  2: "سەرەکی"        (45-65s)
+  3: "جێبەجێکراو"    (75-100s)
+  4: "ئاڵۆز"         (110-140s)
+  5: "شارەزا"        (150-180s)
+- Lesson States:
+  - Draft     : "ڕەشنووس" ("وانەی ڕەشنووس · شاراوەیە لە قوتابییان تا بڵاودەکرێتەوە")
+  - Published : "بڵاوکراوەتەوە" ("وانەی بڵاوکراوە · کراوەیە بۆ قوتابییان")
+- Attempt Verdicts:
+  - Correct   : "ڕاست" / "وەڵامی ڕاست"
+  - Incorrect : "هەڵە" / "هەڵە بوو — شیکاری هەنگاو بە هەنگاو"
+  - Timeout   : "پووچەڵ (کات تەواوبوو)" / "کات تەواو بوو — پرسیارەکە پووچەڵ کرایەوە"
+- Preset Subjects & Auto Room Code Prefixes (LobbyScreen.tsx):
+  - بیرکاری          -> MAT
+  - فیزیا            -> PHY
+  - کیمیا            -> CHM
+  - زیندەزانی        -> BIO
+  - زانستی کۆمپیوتەر -> CSC
+  - مێژوو            -> HIS
+  - ئابووری           -> ECO
+  - ئەدەب             -> LIT
+  - بابەتی تر (Custom)-> CLS (fallback if non-Latin letters)
+- AI Orthography Rule:
+  Prompts explicitly instruct Gemini to write all output exclusively in Kurdish
+  Sorani using the full Sorani alphabet:
+  ئ، ب، پ، ت، ج، چ، ح، خ، د، ر، ڕ، ز، ژ، س، ش، ع، غ، ف، ڤ، ق، ک، گ، ل، ڵ، م، ن، هـ، ە، و، ۆ، ی، ێ.
+
+
+================================================================================
+3. DATA MODELS & PERSISTENCE LAYER (.data/classroom-db.json)
+================================================================================
+
+Storage Mechanism:
+- Server maintains an in-memory object "db: DatabaseState" loaded synchronously
+  at startup via loadDatabase() from ".data/classroom-db.json".
+- Every mutation calls saveDatabase(), writing pretty-printed JSON synchronously
+  to ".data/classroom-db.json".
+
+3.1 TypeScript Entities
+-----------------------
+StoredUserRecord (Server DB only):
+  id                  : string    // Firebase Auth UID
+  studentId           : string    // Deterministic "STU-XXXX" (1000..9999)
+  name                : string    // User's chosen Full Name
+  email               : string    // Verified Google email (lowercased)
+  avatarInitials      : string    // Computed 1-2 uppercase characters
+  photoUrl?           : string    // Google profile photo URL
+  onboardingCompleted : boolean   // false on initial Google login; true after NameSetup
+  createdAt           : number    // Epoch ms
+  updatedAt           : number    // Epoch ms
+
+UserProfile (Client & API):
+  id                  : string
+  studentId           : string
+  name                : string
+  email               : string
+  avatarInitials      : string
+  photoUrl?           : string
+  onboardingCompleted?: boolean
+
+RoomMember:
+  userId              : string
+  studentId           : string
+  name                : string
+  email               : string
+  role                : "teacher" | "student"
+  joinedAt            : number
+
+Room:
+  id                  : string    // Uppercase [A-Z0-9-], len 3..24
+  subject             : string    // Max 60 chars
+  title               : string    // Max 80 chars (default "پۆلی <subject>")
+  teacherId           : string
+  teacherName         : string
+  teacherEmail        : string
+  createdAt           : number
+  members             : RoomMember[]
+
+AISolutionStep:
+  stepNumber          : number
+  title               : string
+  explanation         : string
+
+LessonQuestion:
+  index               : number    // 0..4
+  prompt              : string
+  options             : string[]  // Strictly length 4
+  correctIndex        : number    // 0..3
+  difficultyLevel     : 1 | 2 | 3 | 4 | 5
+  difficultyLabel     : string
+  timeLimitSeconds    : number    // 30..180
+  solutionSteps?      : AISolutionStep[]
+
+Lesson:
+  id                  : string    // "lsn_<timestamp>_<5rand>"
+  roomId              : string
+  topic               : string
+  title               : string
+  overview            : string
+  keyConcepts         : string[]
+  questions           : LessonQuestion[]  // Strictly 5 questions
+  status?             : "draft" | "published"
+  createdAt           : number
+  createdBy           : string
+
+AIStepAnalysis:
+  verdict             : string
+  summary             : string
+  steps               : AISolutionStep[]
+  keyTakeaway         : string
+
+QuestionAttempt:
+  id                  : string    // "${lessonId}_${studentUserId}_q${qIdx}"
+  roomId              : string
+  lessonId            : string
+  questionIndex       : number
+  studentUserId       : string
+  studentId           : string
+  studentName         : string
+  status              : "answered" | "invalid_timeout"
+  selectedOptionIndex : number | null
+  isCorrect           : boolean
+  timeSpentSeconds    : number
+  timeLimitSeconds    : number
+  aiStepAnalysis      : AIStepAnalysis | null
+  answeredAt          : number
+
+PeerHomework:
+  id                  : string    // "hw_<timestamp>_<5rand>"
+  roomId              : string
+  title               : string
+  teacherPrompt       : string
+  topicX              : string
+  topicY              : string
+  createdAt           : number
+  createdByName       : string
+
+HomeworkTeacherReview:
+  answerText          : string
+  feedbackNote        : string
+  status              : "approved" | "needs_revision" | "reviewed"
+  reviewedAt          : number
+  teacherName         : string
+
+HomeworkSubmission:
+  id                  : string    // "sub_<timestamp>_<5rand>"
+  homeworkId          : string
+  roomId              : string
+  studentUserId       : string
+  studentId           : string
+  studentName         : string
+  studentQuestionText : string
+  submittedAt         : number
+  teacherReview       : HomeworkTeacherReview | null
+
+DatabaseState:
+  users       : Record<string, StoredUserRecord>
+  rooms       : Record<string, Room>
+  lessons     : Record<string, Lesson>
+  attempts    : Record<string, QuestionAttempt>
+  homeworks   : Record<string, PeerHomework>
+  submissions : Record<string, HomeworkSubmission>
+
+
+================================================================================
+4. AUTHENTICATION, FIRST-TIME NAME ONBOARDING & NAME EDITING
+================================================================================
+
+4.1 Zero Placeholder Policy
+---------------------------
+- No demo profiles, no quick-switch buttons, no manual fake email forms.
+- Only authentic Google OAuth via Firebase Authentication is permitted.
+
+4.2 Client OAuth Module (src/firebase.ts)
+-----------------------------------------
+- Loads config from firebase-applet-config.json.
+- Initializes GoogleAuthProvider with scopes:
+  * "https://www.googleapis.com/auth/userinfo.email"
+  * "https://www.googleapis.com/auth/userinfo.profile"
+- Sets custom parameter: prompt: "select_account".
+- OAuth accessToken is cached strictly in memory (let cachedAccessToken) and
+  cleared on logout; NEVER persisted to localStorage or sessionStorage.
+- Functions exported:
+  * initFirebaseAuthListener(onSignedIn, onSignedOut): subscribes to
+    onAuthStateChanged; fetches user.getIdToken() and triggers server session sync.
+  * googleSignIn(): invokes signInWithPopup(auth, provider), stores in-memory
+    accessToken, returns { user, idToken, accessToken }.
+  * getCurrentIdToken(): returns auth.currentUser?.getIdToken() ?? null.
+  * getAccessToken(): returns cachedAccessToken.
+  * logoutGoogle(): clears cachedAccessToken and calls auth.signOut().
+
+4.3 Server-Side Token Verification (verifyFirebaseBearer)
+-------------------------------------------------------
+- Reads Bearer token from Authorization header.
+- Reads apiKey from firebase-applet-config.json (fallback env FIREBASE_API_KEY).
+- Calls POST https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}
+  with JSON body { idToken }.
+- Extracts users[0] -> { uid: localId, email: email.toLowerCase(), displayName,
+  photoUrl }. Throws UNAUTHENTICATED / INVALID_TOKEN (HTTP 401) if invalid.
+
+4.4 Deterministic ID & Avatar Computation
+-----------------------------------------
+- computeStudentId(uid):
+  let hash = 0;
+  for (i = 0..uid.length-1) hash = (hash * 31 + uid.charCodeAt(i)) >>> 0;
+  return "STU-" + (1000 + (hash % 9000));
+- computeAvatarInitials(name, fallback = "U"):
+  Splits trimmed name by whitespace, takes first 2 tokens, maps first uppercase
+  letter of each token, joins them.
+
+4.5 Auth & Onboarding Flow (App.tsx -> GoogleSignInScreen -> NameSetupScreen)
+-----------------------------------------------------------------------------
+1. App mounts -> isCheckingAuth = true -> renders loading spinner.
+2. Firebase listener emits signed-in user -> App sends POST /api/auth/session
+   with Authorization: Bearer <idToken>.
+3. Server checks db.users[uid]:
+   - First-time user: creates StoredUserRecord with onboardingCompleted: false,
+     pre-populates initial name from Google displayName (if present), returns
+     { profile, isFirstTime: true }.
+   - Returning user: syncs updated email/photoUrl if changed, returns
+     { profile, isFirstTime: !record.onboardingCompleted }.
+4. If !user -> GoogleSignInScreen:
+   - Displays Class+ logo, Sorani intro, PWAInstallButton, invite banner if
+     ?room=CODE is present in URL, and single Google OAuth button:
+     "چوونەژوورەوە بە گووگڵ".
+   - Translates Firebase errors (auth/popup-closed-by-user, auth/popup-blocked,
+     auth/unauthorized-domain) into Kurdish Sorani alerts.
+5. If user && isFirstTime -> NameSetupScreen:
+   - Displays verified Google badge, photo/initials, email, assigned STU-XXXX,
+     and logout button ("چوونەدەرەوە").
+   - Text input ("ناوی تەواو") pre-filled with Google displayName.
+   - On submit -> validates length 2..80 -> calls PATCH /api/auth/profile with
+     Bearer token and { fullName } -> sets onboardingCompleted = true -> enters
+     app (auto-joining pendingRoomCode if present, otherwise LobbyScreen).
+
+4.6 In-App Name Editing & Cascade Propagation
+----------------------------------------------------
+- Both LobbyScreen (header next to user's name) and RoomWorkspace (room info bar)
+  render a "گۆڕینی ناو" (Edit Name) pencil button that opens EditNameModal.
+- EditNameModal validates length (2..80 chars) and calls onUpdateName(newName)
+  -> PATCH /api/auth/profile.
+- Server updates db.users[uid].name and avatarInitials, sets onboardingCompleted
+  = true, and cascades the new name across:
+  * db.rooms[*].teacherName (where teacherId === uid)
+  * db.rooms[*].members[*].name (where userId === uid)
+  * db.lessons[*].createdBy (for rooms owned by uid)
+  * db.attempts[*].studentName (where studentUserId === uid)
+  * db.homeworks[*].createdByName (for rooms owned by uid)
+  * db.submissions[*].studentName (where studentUserId === uid)
+  * db.submissions[*].teacherReview.teacherName (for rooms owned by uid)
+- UI refreshes rooms/room data immediately so the new name appears everywhere.
+
+
+================================================================================
+5. ROOM LIFECYCLE, INVITE LINKS & ROLE ISOLATION
+================================================================================
+
+5.1 Room ID Normalization
+-------------------------
+normalizeRoomId(raw):
+  raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "-")
+     .replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 24)
+Minimum valid length: 3 characters.
+
+5.2 Creating a Room (Teacher Flow)
+----------------------------------
+- Teacher picks a preset Kurdish subject (auto-suggests CODE-XXX) or enters a
+  custom subject, sets Room ID and optional title.
+- POST /api/rooms creates Room with teacher as first member (role: "teacher").
+- Enters RoomWorkspace with entryRole = "teacher".
+
+5.3 Joining a Room (Strict Student-Mode Rule)
+---------------------------------------------
+- Invite link format: "${window.location.origin}/?room=${roomId}".
+- extractRoomCodeFromInput(input) parses either full URLs (?room=CODE) or raw
+  room codes.
+- Deep-link behavior: App reads ?room=CODE into pendingRoomCode on boot, keeps
+  it through Google OAuth and first-time Name Setup, and once LobbyScreen mounts,
+  automatically sends POST /api/rooms/join.
+- POST /api/rooms/join ALWAYS ensures a member entry with role: "student" and
+  calls getRoomPayload(roomId, user.id, "student").
+- Client enters RoomWorkspace with entryRole = "student".
+- In RoomWorkspace:
+  const isTeacher = entryRole === "student" ? false : room.teacherId === user.id;
+- In server getRoomPayload(roomId, viewerUserId, forcedRole):
+  const isTeacherViewer =
+    forcedRole === "student" ? false : !viewerUserId || room.teacherId === viewerUserId;
+  If !isTeacherViewer, lessons with status === "draft" are filtered out.
+
+5.4 Live Synchronization
+------------------------
+RoomWorkspace polls GET /api/rooms/:roomId?userId=...&as=... every 4000ms.
+Active room ID is synced to the browser URL (?room=CODE) via history.replaceState.
+
+
+================================================================================
+6. GEMINI AI ENGINE, TEACHER LESSON STUDIO & CUSTOM QUESTION RESEARCH
+================================================================================
+
+Client SDK Config:
+- Server reads process.env.GEMINI_API_KEY.
+- Uses GoogleGenAI({ apiKey, httpOptions: { headers: { "User-Agent": "aistudio-build" } } }).
+- Calls ai.interactions.create({
+    model: "gemini-4-hydrogen",
+    input: prompt,
+    system_instruction: ...,
+    store: false,
+    response_format: { type: "text", mime_type: "application/json", schema }
+  }).
+
+6.1 Full 5-Question Lesson Generation (POST /api/rooms/:roomId/lessons/generate)
+--------------------------------------------------------------------------------
+- Input: topic (trimmed, max 120 chars), teacherId, optional instruction.
+- System instruction & prompt mandate Kurdish Sorani output across all fields,
+  an overview (2-3 paragraphs), 3-4 keyConcepts, and exactly 5 escalating MCQs
+  with solutionSteps (3-4 steps each).
+- Auto-Retry Guard: If AI returns < 5 questions or any question has < 4 non-empty
+  options, runOnce() retries automatically one time.
+- normalizeFiveQuestions() enforces:
+  * Exactly 5 questions indexed 0..4, difficultyLevel 1..5.
+  * Each question has 4 non-empty options and correctIndex clamped to 0..3.
+  * Monotonic timeLimitSeconds escalation clamped within [30, 180]:
+    - Q1 clamped to [30, 45].
+    - Q2..Q5 clamped to [max(prevTimer + 15, minFloor[idx]), 180]
+      where minFloor = [30, 45, 70, 105, 145].
+- Saved with status: "draft" so teachers review/edit before publishing.
+
+6.2 Teacher Studio Controls (LessonPlayer.tsx when isTeacher === true)
+----------------------------------------------------------------------
+1. Publish (POST /api/lessons/:lessonId/publish):
+   Flips lesson.status from "draft" to "published".
+2. Delete (DELETE /api/lessons/:lessonId):
+   Two-step confirmation UI; deletes lesson and all QuestionAttempts where
+   attempt.lessonId === lessonId.
+3. Reroll Engine (POST /api/lessons/:lessonId/reroll):
+   Accepts optional teacher instruction (max 300 chars) and mode:
+   - mode: "lesson"        -> Regenerates title, overview, keyConcepts, & all 5 Qs.
+   - mode: "all_questions" -> Keeps lesson metadata, regenerates all 5 Qs.
+   - mode: "single_question" (questionIndex):
+     Prompts AI for a completely different replacement question at qIdx keeping
+     its difficultyLevel/difficultyLabel; bounds timeLimitSeconds between
+     prevLimit + 5 and nextLimit - 5 (within 30..180s).
+4. Manual Custom Question + AI Research (POST /api/lessons/:lessonId/custom-question):
+   - Teacher clicks "نووسینی پرسیاری خۆت" on any slot (0..4) and writes prompt
+     (max 1000 chars).
+   - Server asks Gemini to research and solve the teacher's exact question from
+     first principles, returning:
+     * 4 distinct Sorani options (1 verified correct answer + 3 realistic student
+       misconceptions) and correctIndex (0..3).
+     * difficultyLevel (1..5) and 1-word Sorani difficultyLabel.
+     * timeLimitSeconds (clamped 30..180).
+     * solutionSteps (3-5 scientific step-by-step explanations in Sorani).
+   - Replaces slot lesson.questions[qIdx] with teacher's cleanPrompt + AI research.
+
+
+================================================================================
+7. STUDENT TIMED QUIZ ENGINE & STEP-BY-STEP EVALUATION
+================================================================================
+
+7.1 Hidden-Until-Start Gate
+---------------------------
+- Students open a published lesson on stage: "overview" (or "summary" if all 5
+  questions already have attempts).
+- Overview shows lesson summary, numbered keyConcepts, and a 5-tile preview
+  (پ1..پ5, MM:SS limit, difficultyLabel or completion badge). Question prompts
+  and options are NOT visible here.
+- Clicking "دەستپێکردنی تاقیکردنەوەی کاتدار" switches to stage: "question" with
+  revealed = false.
+- While !revealed && !currentAttempt:
+  * Displays an EyeOff gate with difficulty level and exact time limit warning.
+  * Clicking "دەستپێکردنی پرسیار" starts the timer and reveals prompt & options.
+
+7.2 Anti-Cheat Persistent Countdown Timer
+-----------------------------------------
+- Storage key: "classplus_timer_<lessonId>_<user.id>_q<qIdx>".
+- On Start: writes Date.now() to localStorage and startedAtMsRef.current.
+- On Question Mount/Reload: if no QuestionAttempt exists yet and localStorage has
+  a start timestamp, automatically sets revealed = true and computes:
+  remaining = max(0, timeLimitSeconds - floor((Date.now() - startMs) / 1000)).
+  (Refreshing or reopening the app cannot reset or pause a started question.)
+- Tick interval: 250ms; progress bar turns red when secondsLeft <= 10.
+- Timeout trigger: when remaining <= 0, locks options and calls
+  POST /api/lessons/:lessonId/attempt with status: "invalid_timeout".
+
+7.3 Answer Evaluation & Guaranteed Step-by-Step Fallback
+--------------------------------------------------------
+- Endpoint: POST /api/lessons/:lessonId/attempt
+- Attempt ID: "${lessonId}_${studentUserId}_q${qIdx}" (idempotent: returns
+  existing record if already submitted).
+- If status === "invalid_timeout":
+  * isCorrect = false, selectedOptionIndex = null, aiStepAnalysis = null.
+- If status === "answered":
+  * Evaluates isCorrect = (selectedOptionIndex === question.correctIndex).
+  * Calls Gemini (gemini-4-hydrogen) with full question, all 4 options,
+    student's choice, correct choice, and timeSpentSeconds to generate
+    AIStepAnalysis { verdict, summary, steps[], keyTakeaway } in Kurdish Sorani.
+  * When isCorrect === false, summary & steps directly explain why the chosen
+    option is wrong and walk step-by-step to the correct answer.
+  * GUARANTEED FALLBACK: If the Gemini call fails or returns empty steps,
+    constructs an AIStepAnalysis in Kurdish Sorani using the stored
+    question.solutionSteps (or 2 synthesized steps) so students always receive
+    step-by-step guidance.
+- Client removes the localStorage timer key once the attempt is saved.
+- Summary screen displays final score (X / 5), total time, and per-question
+  "بینینی هەنگاوەکان" button to revisit any question's step analysis.
+
+
+================================================================================
+8. ANALYTICS ENGINE (TeacherAnalyticsView.tsx)
+================================================================================
+
+8.1 Student Personal Analytics (!isTeacher)
+-------------------------------------------
+- Lesson selector dropdown.
+- 3 metric cards: Score (correct/total), Total Time, Longest Question (پN).
+- List of all 5 questions showing time spent vs. limit and status badge.
+
+8.2 Teacher Analytics (isTeacher === true)
+------------------------------------------
+Two sub-tabs: "ئاماری پۆل" (Class Overview) and "بۆ هەر قوتابییەک" (Per-Student).
+
+Class Overview Computations:
+- activeStudents: members/attempters with attempts.length > 0.
+- classAvgScore: average correctCount across activeStudents (1 decimal).
+- classAvgTime: average totalTime across activeStudents (rounded seconds).
+- timeoutCount: count of attempts where status === "invalid_timeout".
+- hardestQuestion: question with highest missRate = (wrong + invalid) / total.
+- longestTimeQuestion: question with highest average timeSpentSeconds.
+- Per-question stacked bar chart: emerald (correct), amber (wrong), red (timeout).
+
+Per-Student Computations:
+- Merges room.members (role === "student") with scopedAttempts.
+- hardestAttempt composite score for missed questions:
+  score = (status === "invalid_timeout" ? 2 : 1) * 10
+        + questionIndex
+        + (timeSpentSeconds / max(1, timeLimitSeconds))
+- Expandable student cards show question-by-question time, chosen Kurdish
+  option letter vs. correct letter, and status icon.
+
+
+================================================================================
+9. HUMAN-ONLY PEER HOMEWORK MODULE (HomeworkTab.tsx)
+================================================================================
+
+Architectural Rule:
+STRICTLY ZERO AI CALLS. No Gemini calls or AI-generated answers exist anywhere
+in homework creation, submission, or teacher review.
+
+Workflow:
+1. Teacher Creates Task (POST /api/rooms/:roomId/homeworks):
+   - Fields: title (optional, max 100), topicX (required, max 80),
+     topicY (required, max 80), teacherPrompt (required, max 600).
+   - Default title if blank: "دروستکردنی پرسیار لەسەر <topicX> و <topicY>".
+2. Student Submits Peer Question (POST /api/homeworks/:homeworkId/submissions):
+   - Student composes a question linking topicX and topicY
+     (studentQuestionText, max 1500 chars).
+   - Students see only their own submissions; teachers see all submissions.
+3. Teacher Reviews Directly (POST /api/submissions/:submissionId/review):
+   - Teacher writes direct human answerText (required, max 1500 chars),
+     optional feedbackNote (max 600 chars), and status:
+     "approved" | "reviewed" | "needs_revision".
+
+
+================================================================================
+10. COMPLETE REST API CONTRACT
+================================================================================
+
+1. GET /api/health
+   Response 200: { ok: true }
+
+2. POST /api/auth/session
+   Headers: Authorization: Bearer <firebaseIdToken>
+   Response 200: { profile: UserProfile, isFirstTime: boolean }
+   Errors: 401 (invalid/missing token), 500 (missing Firebase config)
+
+3. PATCH /api/auth/profile
+   Headers: Authorization: Bearer <firebaseIdToken>
+   Body: { fullName: string }
+   Validation: collapsed whitespace length 2..80 -> 400 if invalid
+   Side effects: sets onboardingCompleted=true and cascades name to all rooms,
+                 lessons, attempts, homeworks, and submissions
+   Response 200: { profile: UserProfile }
+
+4. GET /api/rooms?userId=<uid>
+   Response 200: { rooms: Room[] } (sorted createdAt desc)
+
+5. POST /api/rooms
+   Body: { roomId, subject, title?, teacherId, teacherName, teacherEmail, teacherStudentId }
+   Validation: subject non-empty, normalized roomId len >= 3, unique roomId (409)
+   Response 201: { room: Room }
+
+6. POST /api/rooms/join
+   Body: { roomId, user: UserProfile }
+   Behavior: Upserts student member (role: "student"); forces student view
+   Response 200: RoomDetailsPayload
+
+7. GET /api/rooms/:roomId?userId=<uid>&as=<teacher|student>
+   Behavior: Returns full RoomDetailsPayload; filters draft lessons if
+             as==="student" or user is not room.teacherId
+   Response 200: { room, lessons, attempts, homeworks, submissions }
+
+8. POST /api/rooms/:roomId/lessons/generate
+   Body: { topic, teacherId, instruction? }
+   Auth check: room.teacherId === teacherId (else 403)
+   Response 201: { lesson: Lesson } (status: "draft")
+
+9. POST /api/lessons/:lessonId/reroll
+   Body: { teacherId, mode: "lesson" | "all_questions" | "single_question", questionIndex?, instruction? }
+   Auth check: room.teacherId === teacherId (else 403)
+   Response 200: { lesson: Lesson }
+
+10. POST /api/lessons/:lessonId/custom-question
+    Body: { teacherId, questionIndex, customPrompt }
+    Auth check: room.teacherId === teacherId (else 403)
+    Response 200: { lesson: Lesson }
+
+11. POST /api/lessons/:lessonId/publish
+    Body: { teacherId }
+    Auth check: room.teacherId === teacherId (else 403)
+    Response 200: { lesson: Lesson } (status: "published")
+
+12. DELETE /api/lessons/:lessonId
+    Body/Query: teacherId
+    Auth check: room.teacherId === teacherId (else 403)
+    Response 200: { deletedId: string }
+
+13. POST /api/lessons/:lessonId/attempt
+    Body: { questionIndex, studentUserId, studentId, studentName, status, selectedOptionIndex, timeSpentSeconds }
+    Guard: rejects if lesson.status === "draft" (403)
+    Response 201 (or 200 if already recorded): { attempt: QuestionAttempt }
+
+14. POST /api/rooms/:roomId/homeworks
+    Body: { teacherId, title?, topicX, topicY, teacherPrompt }
+    Response 201: { homework: PeerHomework }
+
+15. POST /api/homeworks/:homeworkId/submissions
+    Body: { studentUserId, studentId, studentName, studentQuestionText }
+    Response 201: { submission: HomeworkSubmission }
+
+16. POST /api/submissions/:submissionId/review
+    Body: { teacherId, answerText, feedbackNote?, status }
+    Response 200: { submission: HomeworkSubmission }
+
+
+================================================================================
+11. PROGRESSIVE WEB APP (PWA) & OFFLINE CONFIGURATION
+================================================================================
+
+11.1 Service Worker Registration (src/main.tsx)
+----------------------------------------------
+Calls registerSW({ immediate: true }) from "virtual:pwa-register" (type support
+via tsconfig.json types: ["vite/client", "vite-plugin-pwa/client"]).
+
+11.2 VitePWA Manifest & Workbox Config (vite.config.ts)
+-------------------------------------------------------
+- registerType: "autoUpdate"
+- includeAssets: ["apple-touch-icon.png", "icon.svg"]
+- manifest:
+  * id: "/"
+  * name: "Class+ — پۆلی زیرەکی مۆبایل"
+  * short_name: "Class+"
+  * description: "ئەپی مۆبایلی پۆلی فێرکاری بە زیرەکی دەستکرد، وانەی کاتدار و شیکاری هەنگاو بە هەنگاو بە کوردی سۆرانی."
+  * lang: "ckb", dir: "rtl"
+  * theme_color: "#1d4ed8", background_color: "#f8fafc"
+  * display: "standalone", orientation: "portrait"
+  * start_url: "/", scope: "/"
+  * icons: pwa-192x192.png (any), pwa-512x512.png (any),
+           pwa-maskable-512x512.png (maskable with safe-zone padding)
+- workbox:
+  * globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2}"]
+  * navigateFallbackDenylist: [/^\/api\//]  (CRITICAL: keeps /api/* unintercepted)
+  * runtimeCaching: CacheFirst (365 days) for fonts.googleapis.com & fonts.gstatic.com
+- devOptions: { enabled: true, type: "module" }
+
+11.3 Install & Connectivity Hooks
+---------------------------------
+- usePWAInstall.ts: Listens for beforeinstallprompt and appinstalled, detects
+  display-mode: standalone (hides button once installed), detects iOS Safari.
+- PWAInstallButton.tsx: Renders "دامەزراندنی ئەپ" when installable via Chrome/Edge,
+  or "دامەزراندن لە iPhone" modal with Kurdish instructions (Share -> Add to
+  Home Screen) on iOS Safari.
+- useOnlineStatus.ts + OfflineIndicator.tsx: Monitors online/offline window
+  events and renders a fixed amber banner above the 56px bottom tab bar when
+  offline: "دۆخی بێ ئینتەرنێت — داتای پاشەکەوتکراو بەکاردێت".
+
+
+================================================================================
+12. COMPLETE FILE & COMPONENT INVENTORY
+================================================================================
+
+Root Config & Server:
+- server.ts                      : Express API, http.Server + Vite WS, Auth, Gemini AI, DB
+- vite.config.ts                 : Tailwind, React, VitePWA, optimizeDeps, HMR config
+- firebase-applet-config.json    : Firebase OAuth web credentials
+- index.html                     : RTL ckb shell, meta tags, fonts
+- metadata.json                  : Name "Class+", Sorani description, Gemini server capability
+- package.json / tsconfig.json   : Dependencies, scripts, VitePWA client types
+
+Public PWA Assets (/public):
+- icon.svg, apple-touch-icon.png (180x180), pwa-192x192.png,
+  pwa-512x512.png, pwa-maskable-512x512.png
+
+Frontend Source (/src):
+- main.tsx                       : SW registration + React mount
+- index.css                      : Tailwind v4 + Noto Sans Arabic + IBM Plex Mono
+- types.ts                       : Shared domain interfaces
+- firebase.ts                    : Google OAuth popup + in-memory token + auth listener
+- utils/auth.ts                  : Initials, Sorani clocks/durations, ئـ/ب/ج/د, room link parser
+- hooks/usePWAInstall.ts         : PWA installability & iOS detection
+- hooks/useOnlineStatus.ts       : Network online/offline hook
+- App.tsx                        : Auth gate -> Onboarding -> Lobby / Room router
+- components/GoogleSignInScreen.tsx   : Official Google OAuth sign-in screen
+- components/NameSetupScreen.tsx      : First-time Full Name onboarding screen
+- components/EditNameModal.tsx        : In-app modal to update Full Name anytime
+- components/LobbyScreen.tsx          : Join-as-Student / Create-as-Teacher + Room list
+- components/RoomWorkspace.tsx        : Room shell (48px top bar, 56px bottom 3-tab nav)
+- components/LessonPlayer.tsx         : Teacher Studio + Student hidden-until-start timed quiz
+- components/TeacherAnalyticsView.tsx : Class & per-student analytics + Student stats
+- components/HomeworkTab.tsx          : Human-only peer question homework & review
+- components/PWAInstallButton.tsx     : Install CTA & iOS Safari guide modal
+- components/OfflineIndicator.tsx     : Offline notification banner
+
+Environment Variables (.env):
+- GEMINI_API_KEY (required on server)
+- DISABLE_HMR    (optional: "true" disables HMR file watching)
+- NODE_ENV       ("production" serves dist/; otherwise Vite middlewareMode)
+
+================================================================================
+END OF CLASS+ TECHNICAL SPECIFICATION
+================================================================================

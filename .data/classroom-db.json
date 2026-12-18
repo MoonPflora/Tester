@@ -1,0 +1,134 @@
+{
+  "rooms": {
+    "MAT-176": {
+      "id": "MAT-176",
+      "subject": "Mathematics",
+      "title": "A4",
+      "teacherId": "usr_6x713s",
+      "teacherName": "Rawa",
+      "teacherEmail": "rawaavalaunch@gmail.com",
+      "createdAt": 1797508338375,
+      "members": [
+        {
+          "userId": "usr_6x713s",
+          "studentId": "STU-8408",
+          "name": "Rawa",
+          "email": "rawaavalaunch@gmail.com",
+          "role": "teacher",
+          "joinedAt": 1797508338375
+        }
+      ]
+    },
+    "TEST-99": {
+      "id": "TEST-99",
+      "subject": "Mathematics",
+      "title": "Mathematics Class",
+      "teacherId": "t1",
+      "teacherName": "Elena",
+      "teacherEmail": "hotslaya@gmail.com",
+      "createdAt": 1797509016078,
+      "members": [
+        {
+          "userId": "t1",
+          "studentId": "TCH-0001",
+          "name": "Elena",
+          "email": "hotslaya@gmail.com",
+          "role": "teacher",
+          "joinedAt": 1797509016078
+        }
+      ]
+    }
+  },
+  "lessons": {
+    "lsn_1797509081662_lc7ue": {
+      "id": "lsn_1797509081662_lc7ue",
+      "roomId": "TEST-99",
+      "topic": "Linear Equations",
+      "title": "Mastering Linear Equations",
+      "overview": "A linear equation is an algebraic statement where the highest power of the variable is one, creating a straight-line relationship when graphed. Solving a linear equation means finding the value of the unknown variable that makes both sides of the equals sign balanced and true. Because both sides represent equal quantities, any operation you perform on one side must be performed identically on the other side to preserve equality. To solve multi-step linear equations reliably, start by simplifying each side individually using the distributive property and combining like terms. Next, gather all variable terms on one side of the equation and constant numbers on the opposite side using inverse operations. Finally, isolate the variable by multiplying or dividing both sides by its coefficient. While most linear equations yield a single unique solution, recognizing structural patterns is essential for advanced problem solving. When simplifying an equation causes the variable terms to cancel out completely, the result is either a contradiction with no solution or an identity with infinitely many solutions.",
+      "keyConcepts": [
+        "Balance Principle: Apply inverse operations (addition/subtraction, multiplication/division) equally to both sides to isolate the variable.",
+        "Simplification First: Clear parentheses with the distributive property and combine like terms on each side before moving terms across the equals sign.",
+        "Clearing Fractions: Multiply every term in an equation by the least common denominator (LCD) to convert fractional coefficients into integers.",
+        "Solution Types: A linear equation has one unique solution when variable coefficients differ, no solution when parallel expressions have unequal constants, and infinitely many solutions when both sides are algebraically identical."
+      ],
+      "questions": [
+        {
+          "index": 0,
+          "prompt": "Solve for x in the linear equation: 3x = 21.",
+          "options": [
+            "x = 6",
+            "x = 7",
+            "x = 18",
+            "x = 24"
+          ],
+          "correctIndex": 1,
+          "difficultyLevel": 1,
+          "difficultyLabel": "Foundation",
+          "timeLimitSeconds": 30
+        },
+        {
+          "index": 1,
+          "prompt": "What is the value of x in the equation 4x - 5 = 19?",
+          "options": [
+            "x = 3.5",
+            "x = 6",
+            "x = 14",
+            "x = 20"
+          ],
+          "correctIndex": 1,
+          "difficultyLevel": 2,
+          "difficultyLabel": "Core",
+          "timeLimitSeconds": 50
+        },
+        {
+          "index": 2,
+          "prompt": "A streaming service charges a one-time $12 setup fee plus $8 per month. If Sam paid $68 in total, how many months of service did Sam pay for?",
+          "options": [
+            "5 months",
+            "6 months",
+            "7 months",
+            "8 months"
+          ],
+          "correctIndex": 2,
+          "difficultyLevel": 3,
+          "difficultyLabel": "Applied",
+          "timeLimitSeconds": 85
+        },
+        {
+          "index": 3,
+          "prompt": "Determine the solution to the equation: 2(3x - 4) - (x + 5) = 5x - 13.",
+          "options": [
+            "x = 0",
+            "x = 13",
+            "No solution",
+            "Infinitely many solutions"
+          ],
+          "correctIndex": 3,
+          "difficultyLevel": 4,
+          "difficultyLabel": "Complex",
+          "timeLimitSeconds": 120
+        },
+        {
+          "index": 4,
+          "prompt": "Consider the equation (k/2)(4x - 6) + 7 = 6x - 4, where k is a constant. For what value of k does this equation have no solution?",
+          "options": [
+            "k = 0",
+            "k = 3",
+            "k = 11/3",
+            "k = -3"
+          ],
+          "correctIndex": 1,
+          "difficultyLevel": 5,
+          "difficultyLabel": "Mastery",
+          "timeLimitSeconds": 165
+        }
+      ],
+      "createdAt": 1797509081662,
+      "createdBy": "Elena"
+    }
+  },
+  "attempts": {},
+  "homeworks": {},
+  "submissions": {}
+}
